@@ -6,6 +6,7 @@ import uuid
 import re
 import os
 import datetime
+import boto3
 from yandex_client import ask_yandex, send_telegram_notification
 
 # Создаем таблицу, если ее нет
@@ -59,6 +60,50 @@ def save_message(session_id, role, text):
     with open(log_file, 'a', encoding='utf-8') as f:
         f.write(f"{role_name}: {text}\n\n")
 
+def save_to_s3(session_id, role, text):
+    try:
+        # Читаем ключи из переменных окружения (Render) или файла (локально)
+        if os.environ.get('RENDER'):
+            bucket = os.environ.get('BUCKET_NAME')
+            access_key = os.environ.get('ACCESS_KEY_ID')
+            secret_key = os.environ.get('SECRET_ACCESS_KEY')
+            endpoint = os.environ.get('ENDPOINT_URL')
+        else:
+            # Локально (если запускаешь на компе)
+            with open('key_AdminBot.txt', 'r', encoding='utf-8') as f:
+                lines = [l.strip() for l in f.readlines() if l.strip()]
+            bucket = lines[0]
+            access_key = lines[1]
+            secret_key = lines[2]
+            endpoint = lines[3]
+
+        s3 = boto3.client(
+            's3',
+            endpoint_url=endpoint,
+            aws_access_key_id=access_key,
+            aws_secret_access_key=secret_key
+        )
+        
+        file_key = f"dialogs/{session_id}.txt"
+        role_name = "Клиент" if role == "user" else "ИИ"
+        
+        # Дописываем строку в файл (или создаем новый)
+        try:
+            obj = s3.get_object(Bucket=bucket, Key=file_key)
+            existing = obj['Body'].read().decode('utf-8')
+        except Exception:
+            existing = ""
+        
+        new_content = existing + f"{role_name}: {text}\n\n"
+        
+        s3.put_object(
+            Bucket=bucket,
+            Key=file_key,
+            Body=new_content.encode('utf-8')
+        )
+    except Exception as e:
+        print(f"Ошибка сохранения в S3: {e}")
+
 @app.get("/health")
 def health_check():
     return {"status": "ok", "message": "Сервер работает!"}
@@ -69,6 +114,7 @@ def chat_endpoint(request: ChatRequest):
     session_id = request.session_id or datetime.datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
     
     save_message(session_id, "user", request.message)
+    save_to_s3(session_id, "user", request.message)
     
     # Проверяем, есть ли телефон в сообщении клиента
     phone_match = re.search(r'(\+?375[\s\-]?\(?(17|25|29|33|44)\)?[\s\-]?\d{3}[\s\-]?\d{2}[\s\-]?\d{2})', request.message)
@@ -81,5 +127,6 @@ def chat_endpoint(request: ChatRequest):
     
     reply = ask_yandex(request.message)
     save_message(session_id, "assistant", reply)
+    save_to_s3(session_id, "assistant", reply)
     
     return {"session_id": session_id, "reply": reply}

@@ -1,11 +1,21 @@
 import openai
 import requests
 import json
+import os
 
-def load_config(file_path):
+def load_config(file_path=None):
+    # Если мы на Render (в облаке), читаем переменные окружения
+    if os.environ.get('RENDER'):
+        return {
+            'FOLDER_ID': os.environ.get('FOLDER_ID'),
+            'YANDEX_API_KEY': os.environ.get('YANDEX_API_KEY'),
+            'TELEGRAM_TOKEN': os.environ.get('TELEGRAM_TOKEN')
+        }
+    
+    # Если мы на локальном компьютере, читаем файл
     config = {}
     try:
-        with open(file_path, 'r', encoding='utf-8') as f:
+        with open('key_AdminBot.txt', 'r', encoding='utf-8') as f:
             lines = [line.strip() for line in f.readlines() if line.strip()]
             config['FOLDER_ID'] = lines[4]
             config['YANDEX_API_KEY'] = lines[5]
@@ -15,7 +25,7 @@ def load_config(file_path):
         print(f"Ошибка конфигурации: {e}")
         return None
 
-CONFIG = load_config('key_AdminBot.txt')
+CONFIG = load_config()
 
 client = openai.OpenAI(
     api_key=CONFIG['YANDEX_API_KEY'],

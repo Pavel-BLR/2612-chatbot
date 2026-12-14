@@ -69,7 +69,26 @@ INSTRUCTIONS = """Ты — вежливый и профессиональный 
 • Попроси клиента оставить номер телефона (напомни, что удобнее в формате +375).
 • Если он его оставил — используй фразу из блока "ЛОГИКА РАБОТЫ С ТЕЛЕФОНОМ"."""
 
+def apply_synonyms(message):
+    try:
+        with open('synonyms.txt', 'r', encoding='utf-8') as f:
+            lines = f.read().splitlines()
+        
+        for line in lines:
+            if '=' in line:
+                words = [w.strip().lower() for w in line.split('=')]
+                if not words: continue
+                
+                if any(word in message.lower() for word in words):
+                    for word in words:
+                        if word not in message.lower():
+                            message += f" {word}"
+    except FileNotFoundError:
+        pass
+    return message
+
 def ask_yandex(message):
+    message = apply_synonyms(message)
     try:
         response = client.responses.create(
             model=f"gpt://{CONFIG['FOLDER_ID']}/{YANDEX_CLOUD_MODEL}",

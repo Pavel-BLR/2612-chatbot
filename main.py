@@ -8,6 +8,24 @@ import os
 import datetime
 from yandex_client import ask_yandex, send_telegram_notification
 
+# Создаем таблицу, если ее нет
+def init_db():
+    conn = sqlite3.connect('chat.db')
+    cursor = conn.cursor()
+    cursor.execute('''
+    CREATE TABLE IF NOT EXISTS messages (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        session_id TEXT,
+        role TEXT,
+        text TEXT,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )
+    ''')
+    conn.commit()
+    conn.close()
+
+init_db()
+
 app = FastAPI()
 
 app.add_middleware(

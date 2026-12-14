@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Тест чата 2612</title>
+    <style>
+        body { font-family: Arial, sans-serif; background: #f0f0f0; padding: 20px; }
+        #chat-box { width: 400px; height: 500px; background: white; border-radius: 10px; padding: 15px; overflow-y: auto; margin-bottom: 10px; border: 1px solid #ccc; }
+        .msg { margin-bottom: 10px; padding: 8px 12px; border-radius: 8px; max-width: 80%; }
+        .user { background: #e3f2fd; margin-left: auto; text-align: right; }
+        .bot { background: #f1f1f1; }
+        #input-area { display: flex; width: 430px; }
+        #msg-input { flex-grow: 1; padding: 10px; border: 1px solid #ccc; border-radius: 5px 0 0 5px; }
+        button { padding: 10px 15px; background: #007bff; color: white; border: none; border-radius: 0 5px 5px 0; cursor: pointer; }
+    </style>
+</head>
+<body>
+    <h3>Тест чата (Локально)</h3>
+    <div id="chat-box"></div>
+    <div id="input-area">
+        <input type="text" id="msg-input" placeholder="Напишите сообщение..." onkeypress="if(event.key === 'Enter') sendMessage()">
+        <button onclick="sendMessage()">Отправить</button>
+    </div>
+
+    <script>
+        const chatBox = document.getElementById('chat-box');
+        const msgInput = document.getElementById('msg-input');
+
+        function addMsg(text, role) {
+            const div = document.createElement('div');
+            div.className = `msg ${role}`;
+            
+            // Ищем ссылки в тексте и превращаем их в кликабельные
+            let formattedText = text.replace(/\n/g, '<br>');
+            formattedText = formattedText.replace(
+                /(https?:\/\/[^\s]+)/g, 
+                '<a href="$1" target="_blank" style="color: #007bff; text-decoration: underline;">$1</a>'
+            );
+            
+            div.innerHTML = formattedText; 
+            chatBox.appendChild(div);
+            chatBox.scrollTop = chatBox.scrollHeight;
+        }
+
+                async function sendMessage() {
+            const text = msgInput.value.trim();
+            if (!text) return;
+            
+            addMsg(text, 'user');
+            msgInput.value = '';
+
+            try {
+                const response = await fetch('http://127.0.0.1:8000/api/chat', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ message: text, session_id: "test_browser" })
+                });
+                const data = await response.json();
+                addMsg(data.reply, 'bot');
+            } catch (error) {
+                addMsg('Ошибка: Сервер не отвечает', 'bot');
+            }
+        }
+
+        // Это автоматически выведет приветствие при загрузке страницы
+        window.onload = function() {
+            addMsg("Здравствуйте! Вас приветствует AI-консультант 2612.by. Работаем с юридическими и физическими лицами: безналичный и наличный расчет (карта + чек), ЕРИП, доставка по РБ. Чем могу помочь?", 'bot');
+        };
+    </script>
+</body>
+</html>

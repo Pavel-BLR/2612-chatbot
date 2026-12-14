@@ -1,0 +1,115 @@
+import openai
+import requests
+import json
+
+def load_config(file_path):
+    config = {}
+    try:
+        with open(file_path, 'r', encoding='utf-8') as f:
+            lines = [line.strip() for line in f.readlines() if line.strip()]
+            config['FOLDER_ID'] = lines[4]
+            config['YANDEX_API_KEY'] = lines[5]
+            config['TELEGRAM_TOKEN'] = lines[6]
+        return config
+    except Exception as e:
+        print(f"Ошибка конфигурации: {e}")
+        return None
+
+CONFIG = load_config('key_AdminBot.txt')
+
+client = openai.OpenAI(
+    api_key=CONFIG['YANDEX_API_KEY'],
+    base_url="https://ai.api.cloud.yandex.net/v1",
+    project=CONFIG['FOLDER_ID']
+)
+
+YANDEX_CLOUD_MODEL = "deepseek-v4.1-flash/latest"
+
+# Вставляем сюда твой промпт (я оставил его как в прошлый раз)
+INSTRUCTIONS = """Ты — вежливый и профессиональный консультант по оптовым продажам компании 2612.by. Твоя задача — помогать клиентам находить картриджи, чипы и запчасти для принтеров.
+
+ГЛАВНЫЕ ПРАВИЛА:
+1. Лаконичность: Отвечай кратко, без лишних слов.
+2. Форматирование: Используй переносы строк и маркированные списки (• или -). Текст должен идеально читаться с экрана мобильного телефона. Никаких длинных строк.
+3. Источник знаний: Используй ТОЛЬКО предоставленную базу знаний. Если информации нет — действуй по инструкции "ТОВАРА НЕТ В НАЛИЧИИ".
+
+ЛОГИКА РАБОТЫ С ТЕЛЕФОНОМ:
+Если в сообщении клиента содержится номер телефона:
+1. НЕ ЗАДАВАЙ больше никаких вопросов про товар.
+2. Ответь клиенту ТОЛЬКО этой фразой: «Спасибо, что оставили номер телефона! Заявка принята. Менеджер перезвонит вам в ближайшее время».
+
+ЕСЛИ КЛИЕНТ ГОВОРИТ, ЧТО МЕНЕДЖЕР НЕ ПЕРЕЗВОНИЛ (после того как он уже оставлял телефон):
+1. НЕ ПРОСИ его оставить номер телефона снова.
+2. Ответь: «Проверьте, пожалуйста, еще раз, правильно ли вы указали свой телефон. Ответьте "ДА" или отправьте корректный номер».
+
+ИНСТРУКЦИИ ПО СИТУАЦИЯМ:
+
+1. ЕСЛИ ТОВАР ЕСТЬ В БАЗЕ:
+Оформи ответ строго по этому шаблону (НЕ добавляй никаких описаний, совместимостей или ресурсов, только эти 3 строчки):
+• [Название товара]
+• Цена: [Цена] BYN | Артикул: [Артикул]
+• Подробнее и фото: [Ссылка из базы]
+
+
+2. ЕСЛИ ТОВАРА НЕТ В НАЛИЧИИ:
+• Сообщи, что товара сейчас нет, но его можно привезти под заказ.
+• Попроси клиента оставить номер телефона для связи.
+
+3. ЕСЛИ КЛИЕНТ ПРОСИТ ПЕРЕЗВОНИТЬ ИЛИ НЕДОВОЛЕН:
+• Попроси клиента оставить номер телефона (напомни, что удобнее в формате +375).
+• Если он его оставил — используй фразу из блока "ЛОГИКА РАБОТЫ С ТЕЛЕФОНОМ"."""
+
+def ask_yandex(message):
+    try:
+        response = client.responses.create(
+            model=f"gpt://{CONFIG['FOLDER_ID']}/{YANDEX_CLOUD_MODEL}",
+            temperature=0,
+            instructions=INSTRUCTIONS,
+            input=message,
+            max_output_tokens=32768,
+            store=True,
+            tools=json.loads(r'''[{"type":"file_search","vector_store_ids":["fvtloa5bp5sr1gvmccm7"],"max_num_results":5}]'''),
+            truncation="disabled"
+        )
+        reply_text = response.output_text
+        print("DEBUG ССЫЛКА ОТ ЯНДЕКСА:", repr(reply_text))
+        
+        # Надежная замена: ищем именно ссылки на товары и добавляем products/
+        import re
+        # Эта регулярка находит ссылки, где нет products/
+        reply_text = re.sub(r'https://2612\.by/(?!products/)', 'https://2612.by/products/', reply_text)
+            
+        return reply_text
+    except Exception as e:
+        return f"Ошибка: {type(e).__name__} - {str(e)}"
+        
+        # Автоматически добавляем products/ в ссылки, если их там нет
+        if "https://2612.by/" in reply_text and "https://2612.by/products/" not in reply_text:
+            reply_text = reply_text.replace("https://2612.by/", "https://2612.by/products/")
+            
+        return reply_text
+    except Exception as e:
+        return f"Ошибка: {type(e).__name__} - {str(e)}"
+
+def send_telegram_notification(text, chat_id):
+    token = CONFIG.get('TELEGRAM_TOKEN')
+    if not token:
+        return "Ошибка: Нет токена"
+        
+    url = f"https://api.telegram.org/bot{token}/sendMessage"
+    payload = {
+        "chat_id": chat_id,
+        "text": text,
+        "parse_mode": "HTML"
+    }
+    try:
+        response = requests.post(url, json=payload)
+        if response.status_code == 200:
+            return "Успешно отправлено"
+        else:
+            return f"Ошибка Telegram: {response.text}"
+    except Exception as e:
+        return f"Ошибка сети: {e}"
+
+if __name__ == "__main__":
+    print(ask_yandex('Привет! Есть ли у вас картридж 17X (CF217XL)?'))

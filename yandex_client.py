@@ -87,34 +87,25 @@ def apply_synonyms(message):
         pass
     return message
 
-def ask_yandex(message):
+def ask_yandex(message, history=""):
     message = apply_synonyms(message)
+    full_input = f"{history}\nКлиент: {message}".strip()
+    
     try:
         response = client.responses.create(
             model=f"gpt://{CONFIG['FOLDER_ID']}/{YANDEX_CLOUD_MODEL}",
             temperature=0,
             instructions=INSTRUCTIONS,
-            input=message,
+            input=full_input,  # <-- передаем историю + сообщение
             max_output_tokens=32768,
             store=True,
             tools=json.loads(r'''[{"type":"file_search","vector_store_ids":["fvtloa5bp5sr1gvmccm7"],"max_num_results":5}]'''),
             truncation="disabled"
         )
         reply_text = response.output_text
-        print("DEBUG ССЫЛКА ОТ ЯНДЕКСА:", repr(reply_text))
         
-        # Надежная замена: ищем именно ссылки на товары и добавляем products/
         import re
-        # Эта регулярка находит ссылки, где нет products/
         reply_text = re.sub(r'https://2612\.by/(?!products/)', 'https://2612.by/products/', reply_text)
-            
-        return reply_text
-    except Exception as e:
-        return f"Ошибка: {type(e).__name__} - {str(e)}"
-        
-        # Автоматически добавляем products/ в ссылки, если их там нет
-        if "https://2612.by/" in reply_text and "https://2612.by/products/" not in reply_text:
-            reply_text = reply_text.replace("https://2612.by/", "https://2612.by/products/")
             
         return reply_text
     except Exception as e:

@@ -52,13 +52,31 @@ def save_message(session_id, role, text):
     conn.commit()
     conn.close()
 
-    # 2. Сохраняем в текстовый файл (для выгрузки в облако)
+    # 2. Сохраняем в текстовый файл (для локальных логов)
     os.makedirs('logs', exist_ok=True)
     log_file = f"logs/{session_id}.txt"
     role_name = "Клиент" if role == "user" else "ИИ"
     
     with open(log_file, 'a', encoding='utf-8') as f:
         f.write(f"{role_name}: {text}\n\n")
+
+def get_history(session_id, limit=10):
+    """Получает последние сообщения диалога из базы данных"""
+    conn = sqlite3.connect('chat.db')
+    cursor = conn.cursor()
+    cursor.execute(
+        "SELECT role, text FROM messages WHERE session_id=? ORDER BY id DESC LIMIT ?",
+        (session_id, limit)
+    )
+    rows = cursor.fetchall()
+    conn.close()
+    
+    rows.reverse()  # Ставим в хронологическом порядке (сверху вниз)
+    history = ""
+    for role, text in rows:
+        role_name = "Клиент" if role == "user" else "ИИ"
+        history += f"{role_name}: {text}\n"
+    return history
 
 def save_to_s3(session_id, role, text):
     try:
@@ -69,7 +87,7 @@ def save_to_s3(session_id, role, text):
             secret_key = os.environ.get('SECRET_ACCESS_KEY')
             endpoint = os.environ.get('ENDPOINT_URL')
         else:
-            # Локально (если запускаешь на компе)
+            # Локально
             with open('key_AdminBot.txt', 'r', encoding='utf-8') as f:
                 lines = [l.strip() for l in f.readlines() if l.strip()]
             bucket = lines[0]
@@ -110,22 +128,28 @@ def health_check():
 
 @app.post("/api/chat")
 def chat_endpoint(request: ChatRequest):
-    # Генерируем ID сессии в формате: Год-Месяц-День_Часы-Минуты-Секунды
+    # Генерируем ID сессии, если его не передали
     session_id = request.session_id or datetime.datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
     
+    # 1. Получаем историю ДО того, как сохранили новое сообщение
+    history = get_history(session_id)
+    
+    # 2. Сохраняем вопрос клиента
     save_message(session_id, "user", request.message)
     save_to_s3(session_id, "user", request.message)
     
-    # Проверяем, есть ли телефон в сообщении клиента
+    # 3. Проверяем, есть ли телефон в сообщении клиента
     phone_match = re.search(r'(\+?375[\s\-]?\(?(17|25|29|33|44)\)?[\s\-]?\d{3}[\s\-]?\d{2}[\s\-]?\d{2})', request.message)
     
     if phone_match:
         phone = phone_match.group(0)
-        # Отправляем в Telegram
         tg_text = f"🔔 <b>Новая заявка с сайта!</b>\n\n📞 Телефон: {phone}\n💬 Сообщение: {request.message}"
         send_telegram_notification(tg_text, '6350798535')
     
-    reply = ask_yandex(request.message)
+    # 4. Передаем вопрос и историю в Яндекс
+    reply = ask_yandex(request.message, history)
+    
+    # 5. Сохраняем ответ ИИ
     save_message(session_id, "assistant", reply)
     save_to_s3(session_id, "assistant", reply)
     

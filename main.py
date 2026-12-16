@@ -1,6 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
+from fastapi import FastAPI, Request
 import sqlite3
 import uuid
 import re
@@ -117,10 +118,10 @@ def health_check():
     return {"status": "ok", "message": "Сервер работает!"}
 
 @app.post("/api/chat")
-def chat_endpoint(request: ChatRequest):
+def chat_endpoint(chat_request: ChatRequest, request: Request):
     try:
-        if len(request.message) > 500:
-            return {"session_id": None, "reply": "Сообщение слишком длинное..."}
+        if len(chat_request.message) > 500:
+            return {"session_id": None, "reply": "Сообщение слишком длинное. Пожалуйста, сократите его до 500 символов."}
 
         client_ip = request.headers.get("X-Forwarded-For", "")
         if client_ip:
@@ -128,20 +129,20 @@ def chat_endpoint(request: ChatRequest):
         else:
             client_ip = request.client.host if request.client else "unknown"
         if not check_rate_limit(client_ip):
-            return {"session_id": None, "reply": "Слишком много сообщений..."}
+            return {"session_id": None, "reply": "Слишком много сообщений. Подождите минуту, пожалуйста."}
 
-        session_id = request.session_id or datetime.datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+        session_id = chat_request.session_id or datetime.datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
         history = get_history(session_id)
-        save_message(session_id, "user", request.message)
-        save_to_s3(session_id, "user", request.message)
+        save_message(session_id, "user", chat_request.message)
+        save_to_s3(session_id, "user", chat_request.message)
 
-        phone_match = re.search(r'(\+?375[\s\-]?\(?(17|25|29|33|44)\)?[\s\-]?\d{3}[\s\-]?\d{2}[\s\-]?\d{2})', request.message)
+        phone_match = re.search(r'(\+?375[\s\-]?\(?(17|25|29|33|44)\)?[\s\-]?\d{3}[\s\-]?\d{2}[\s\-]?\d{2})', chat_request.message)
         if phone_match:
             phone = phone_match.group(0)
-            tg_text = f"🔔 <b>Новая заявка с сайта!</b>\n\n📞 Телефон: {phone}\n💬 Сообщение: {request.message}"
+            tg_text = f"🔔 <b>Новая заявка с сайта!</b>\n\n📞 Телефон: {phone}\n💬 Сообщение: {chat_request.message}"
             send_telegram_notification(tg_text, '6350798535')
 
-        reply = ask_yandex(request.message, history)
+        reply = ask_yandex(chat_request.message, history)
         save_message(session_id, "assistant", reply)
         save_to_s3(session_id, "assistant", reply)
 

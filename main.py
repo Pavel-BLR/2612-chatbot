@@ -1,6 +1,8 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
+from collections import defaultdict
+import time
 import sqlite3
 import uuid
 import re
@@ -31,11 +33,23 @@ app = FastAPI()
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=["https://2612.by", "https://www.2612.by"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Хранилище запросов по IP (в памяти)
+request_times = defaultdict(list)
+
+def check_rate_limit(ip: str, limit=10, window=60):
+    """Не больше limit запросов за window секунд с одного IP"""
+    now = time.time()
+    request_times[ip] = [t for t in request_times[ip] if now - t < window]
+    if len(request_times[ip]) >= limit:
+        return False
+    request_times[ip].append(now)
+    return True
 
 class ChatRequest(BaseModel):
     message: str
@@ -128,6 +142,15 @@ def health_check():
 
 @app.post("/api/chat")
 def chat_endpoint(request: ChatRequest):
+    # 1. Проверка длины сообщения
+    if len(request.message) > 500:
+        return {"session_id": None, "reply": "Сообщение слишком длинное. Пожалуйста, сократите его до 500 символов."}
+    
+    # 2. Проверка rate limit по IP
+    client_ip = request.client.host if hasattr(request, 'client') else 'unknown'
+    if not check_rate_limit(client_ip):
+        return {"session_id": None, "reply": "Слишком много сообщений. Подождите минуту, пожалуйста."}
+
     # Генерируем ID сессии, если его не передали
     session_id = request.session_id or datetime.datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
     

@@ -121,7 +121,11 @@ def chat_endpoint(request: ChatRequest):
     if len(request.message) > 500:
         return {"session_id": None, "reply": "Сообщение слишком длинное. Пожалуйста, сократите его до 500 символов."}
     
-    client_ip = request.client.host if (request.client and hasattr(request.client, 'host')) else 'unknown'
+    client_ip = request.headers.get("X-Forwarded-For", "")
+    if client_ip:
+        client_ip = client_ip.split(",")[0].strip()
+    else:
+        client_ip = request.client.host if request.client else "unknown"
     if not check_rate_limit(client_ip):
         return {"session_id": None, "reply": "Слишком много сообщений. Подождите минуту, пожалуйста."}
 

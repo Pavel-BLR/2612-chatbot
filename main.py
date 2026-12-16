@@ -118,30 +118,38 @@ def health_check():
 
 @app.post("/api/chat")
 def chat_endpoint(request: ChatRequest):
-    if len(request.message) > 500:
-        return {"session_id": None, "reply": "Сообщение слишком длинное. Пожалуйста, сократите его до 500 символов."}
-    
-    client_ip = request.headers.get("X-Forwarded-For", "")
-    if client_ip:
-        client_ip = client_ip.split(",")[0].strip()
-    else:
-        client_ip = request.client.host if request.client else "unknown"
-    if not check_rate_limit(client_ip):
-        return {"session_id": None, "reply": "Слишком много сообщений. Подождите минуту, пожалуйста."}
+    try:
+        if len(request.message) > 500:
+            return {"session_id": None, "reply": "Сообщение слишком длинное..."}
 
-    session_id = request.session_id or datetime.datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
-    history = get_history(session_id)
-    save_message(session_id, "user", request.message)
-    save_to_s3(session_id, "user", request.message)
+        client_ip = request.headers.get("X-Forwarded-For", "")
+        if client_ip:
+            client_ip = client_ip.split(",")[0].strip()
+        else:
+            client_ip = request.client.host if request.client else "unknown"
+        if not check_rate_limit(client_ip):
+            return {"session_id": None, "reply": "Слишком много сообщений..."}
 
-    phone_match = re.search(r'(\+?375[\s\-]?\(?(17|25|29|33|44)\)?[\s\-]?\d{3}[\s\-]?\d{2}[\s\-]?\d{2})', request.message)
-    if phone_match:
-        phone = phone_match.group(0)
-        tg_text = f"🔔 <b>Новая заявка с сайта!</b>\n\n📞 Телефон: {phone}\n💬 Сообщение: {request.message}"
-        send_telegram_notification(tg_text, '6350798535')
+        session_id = request.session_id or datetime.datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+        history = get_history(session_id)
+        save_message(session_id, "user", request.message)
+        save_to_s3(session_id, "user", request.message)
 
-    reply = ask_yandex(request.message, history)
-    save_message(session_id, "assistant", reply)
-    save_to_s3(session_id, "assistant", reply)
+        phone_match = re.search(r'(\+?375[\s\-]?\(?(17|25|29|33|44)\)?[\s\-]?\d{3}[\s\-]?\d{2}[\s\-]?\d{2})', request.message)
+        if phone_match:
+            phone = phone_match.group(0)
+            tg_text = f"🔔 <b>Новая заявка с сайта!</b>\n\n📞 Телефон: {phone}\n💬 Сообщение: {request.message}"
+            send_telegram_notification(tg_text, '6350798535')
 
-    return {"session_id": session_id, "reply": reply}
+        reply = ask_yandex(request.message, history)
+        save_message(session_id, "assistant", reply)
+        save_to_s3(session_id, "assistant", reply)
+
+        return {"session_id": session_id, "reply": reply}
+
+    except Exception as e:
+        import traceback
+        return {
+            "session_id": None,
+            "reply": f"DEBUG ERROR: {type(e).__name__}: {e}\n\n{traceback.format_exc()}"
+        }

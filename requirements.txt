@@ -4,4 +4,4 @@ requests
 boto3
 python-dotenv
 openai
-python-telegram-bot --upgrade
+python-telegram-bot>=20.0

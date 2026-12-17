@@ -137,7 +137,7 @@ def chat_endpoint(chat_request: ChatRequest, request: Request):
         save_to_s3(session_id, "user", chat_request.message)
 
         phone_match = re.search(r'(\+?375[\s\-]?\(?\d{2}\)?[\s\-]?\d{3}[\s\-]?\d{2}[\s\-]?\d{2})', chat_request.message)
-            if phone_match:
+        if phone_match:
                 phone = phone_match.group(0)
                 digits = re.sub(r'\D', '', phone)
                 if digits.startswith('375'):

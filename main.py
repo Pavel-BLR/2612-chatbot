@@ -136,11 +136,14 @@ def chat_endpoint(chat_request: ChatRequest, request: Request):
         save_message(session_id, "user", chat_request.message)
         save_to_s3(session_id, "user", chat_request.message)
 
-        phone_match = re.search(r'(\+?375[\s\-]?\(?(17|25|29|33|44)\)?[\s\-]?\d{3}[\s\-]?\d{2}[\s\-]?\d{2})', chat_request.message)
-        if phone_match:
-            phone = phone_match.group(0)
-            tg_text = f"🔔 <b>Новая заявка с сайта!</b>\n\n📞 Телефон: {phone}\n💬 Сообщение: {chat_request.message}"
-            send_telegram_notification(tg_text, '6350798535')
+        phone_match = re.search(r'(\+?375[\s\-]?\(?\d{2}\)?[\s\-]?\d{3}[\s\-]?\d{2}[\s\-]?\d{2})', chat_request.message)
+            if phone_match:
+                phone = phone_match.group(0)
+                digits = re.sub(r'\D', '', phone)
+                if digits.startswith('375'):
+                    phone = '+' + digits
+                tg_text = f"🔔 <b>Новая заявка с сайта!</b>\n\n📞 Телефон: {phone}\n💬 Сообщение: {chat_request.message}"
+                send_telegram_notification(tg_text, '6350798535')
 
         reply = ask_yandex(chat_request.message, history)
         save_message(session_id, "assistant", reply)

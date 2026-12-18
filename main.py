@@ -65,7 +65,7 @@ def save_message(session_id, role, text):
 
     os.makedirs('logs', exist_ok=True)
     log_file = f"logs/{session_id}.txt"
-    role_name = "Клиент" if role == "user" else "ИИ"
+    role_name = "👤 Клиент" if role == "user" else "🤖 ИИ"
     with open(log_file, 'a', encoding='utf-8') as f:
         f.write(f"{role_name}: {text}\n\n")
 
@@ -102,7 +102,7 @@ def save_to_s3(session_id, role, text):
 
         s3 = boto3.client('s3', endpoint_url=endpoint, aws_access_key_id=access_key, aws_secret_access_key=secret_key)
         file_key = f"dialogs/{session_id}.txt"
-        role_name = "Клиент" if role == "user" else "ИИ"
+        role_name = "👤 Клиент" if role == "user" else "🤖 ИИ"
         try:
             obj = s3.get_object(Bucket=bucket, Key=file_key)
             existing = obj['Body'].read().decode('utf-8')

@@ -66,8 +66,9 @@ def save_message(session_id, role, text):
     os.makedirs('logs', exist_ok=True)
     log_file = f"logs/{session_id}.txt"
     role_name = "👤 Клиент" if role == "user" else "🤖 ИИ"
+    clean_text = text.strip()
     with open(log_file, 'a', encoding='utf-8') as f:
-        f.write(f"{role_name}: {text}\n\n")
+        f.write(f"{role_name}:\n{clean_text}\n{'─' * 30}\n\n")
 
 def get_history(session_id, limit=10):
     conn = sqlite3.connect('chat.db')
@@ -108,7 +109,8 @@ def save_to_s3(session_id, role, text):
             existing = obj['Body'].read().decode('utf-8')
         except Exception:
             existing = ""
-        new_content = existing + f"{role_name}: {text}\n\n"
+        clean_text = text.strip()
+        new_content = existing + f"{role_name}:\n{clean_text}\n{'─' * 30}\n\n"
         s3.put_object(Bucket=bucket, Key=file_key, Body=new_content.encode('utf-8'))
     except Exception as e:
         print(f"Ошибка сохранения в S3: {e}")

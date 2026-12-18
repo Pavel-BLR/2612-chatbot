@@ -73,32 +73,37 @@ s3_client = boto3.client(
 )
 
 # ---------------------------------------------------------------------------
-# ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ
+# ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ (хранение в S3)
 # ---------------------------------------------------------------------------
-def load_admins():
+def load_text_from_s3(key, default=""):
     try:
-        with open('admins.txt', 'r', encoding='utf-8') as f:
-            return set(line.strip() for line in f if line.strip())
-    except FileNotFoundError:
-        return set()
+        obj = s3_client.get_object(Bucket=CONFIG['BUCKET_NAME'], Key=key)
+        return obj['Body'].read().decode('utf-8')
+    except Exception:
+        return default
+
+def save_text_to_s3(key, text):
+    try:
+        s3_client.put_object(Bucket=CONFIG['BUCKET_NAME'], Key=key, Body=text.encode('utf-8'))
+    except Exception as e:
+        logger.error(f"Ошибка S3 ({key}): {e}")
+
+def load_admins():
+    text = load_text_from_s3('config/admins.txt', '6350798535')
+    return set(line.strip() for line in text.splitlines() if line.strip())
 
 def save_admins(admins):
-    with open('admins.txt', 'w', encoding='utf-8') as f:
-        f.write('\n'.join(admins))
+    save_text_to_s3('config/admins.txt', '\n'.join(admins))
 
 def load_read_logs():
-    try:
-        with open('read_logs.txt', 'r', encoding='utf-8') as f:
-            return set(line.strip() for line in f if line.strip())
-    except FileNotFoundError:
-        return set()
+    text = load_text_from_s3('config/read_logs.txt', '')
+    return set(line.strip() for line in text.splitlines() if line.strip())
 
 def mark_as_read(file_key):
     read = load_read_logs()
     if file_key not in read:
         read.add(file_key)
-        with open('read_logs.txt', 'w', encoding='utf-8') as f:
-            f.write('\n'.join(read))
+        save_text_to_s3('config/read_logs.txt', '\n'.join(read))
 
 # ---------------------------------------------------------------------------
 # ОБРАБОТЧИКИ TELEGRAM
